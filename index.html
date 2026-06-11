@@ -363,6 +363,24 @@
     filter: none;
     box-shadow: none;
   }
+  .icon-btn.split-btn { color: var(--teal); opacity: 0.75; }
+  .icon-btn.split-btn:hover { color: var(--accent-2); }
+  .icon-btn.split-btn:disabled {
+    opacity: 0.35;
+    cursor: wait;
+    color: var(--muted);
+  }
+
+  li.todo.decomposing {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.15);
+  }
+  li.todo.decomposing .text::after {
+    content: " — splitting…";
+    color: var(--teal);
+    font-style: italic;
+    font-size: 13px;
+  }
 
   .reports-header {
     display: flex;
@@ -552,6 +570,7 @@ let todos = [];
 let dragSrcIdx = null;
 let saveTimer = null;
 let saveInflight = false;
+let decomposingId = null;
 
 async function load() {
   try {
@@ -629,8 +648,9 @@ function render() {
 
 function renderItem(t, idx, totalActive) {
   const li = document.createElement('li');
-  li.className = 'todo' + (t.done ? ' done' : '');
-  li.draggable = !t.done;
+  const isDecomposing = decomposingId === t.id;
+  li.className = 'todo' + (t.done ? ' done' : '') + (isDecomposing ? ' decomposing' : '');
+  li.draggable = !t.done && !isDecomposing;
   li.dataset.id = t.id;
 
   const handle = document.createElement('span');
@@ -671,10 +691,21 @@ function renderItem(t, idx, totalActive) {
     li.appendChild(hb);
   }
 
+  if (!t.done) {
+    const split = document.createElement('button');
+    split.className = 'icon-btn split-btn';
+    split.textContent = '⫶';
+    split.title = 'Break into subtasks (Grok)';
+    split.disabled = isDecomposing || decomposingId !== null;
+    split.onclick = () => decomposeTodo(t.id);
+    li.appendChild(split);
+  }
+
   const del = document.createElement('button');
   del.className = 'icon-btn';
   del.textContent = '✕';
   del.title = 'Delete';
+  del.disabled = isDecomposing;
   del.onclick = () => removeTodo(t.id);
   li.appendChild(del);
 
@@ -719,16 +750,7 @@ function uuid() {
 function addTodo(text) {
   const trimmed = (text || '').trim();
   if (!trimmed) return;
-  const todo = {
-    id: uuid(),
-    text: trimmed,
-    done: false,
-    createdAt: Date.now(),
-    doneAt: null,
-    estimateHours: null,
-    estimateRationale: null,
-    estimateStatus: 'pending',
-  };
+  const todo = makeTodo(trimmed);
   todos.unshift(todo);
   save();
   render();
@@ -777,6 +799,67 @@ function removeTodo(id) {
   todos = todos.filter(x => x.id !== id);
   save();
   render();
+}
+
+function makeTodo(text) {
+  return {
+    id: uuid(),
+    text: text,
+    done: false,
+    createdAt: Date.now(),
+    doneAt: null,
+    estimateHours: null,
+    estimateRationale: null,
+    estimateStatus: 'pending',
+  };
+}
+
+async function decomposeTodo(id) {
+  const idx = todos.findIndex(x => x.id === id);
+  if (idx < 0 || decomposingId) return;
+  const parent = todos[idx];
+  if (parent.done) return;
+
+  decomposingId = id;
+  render();
+
+  try {
+    const res = await fetch(API + '?action=decompose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: parent.text }),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
+
+    const subtasks = Array.isArray(j.subtasks) ? j.subtasks : [];
+    if (subtasks.length === 0) throw new Error('no subtasks returned');
+
+    const freshIdx = todos.findIndex(x => x.id === id);
+    if (freshIdx < 0) return;
+
+    const newTodos = subtasks.map(text => makeTodo(text));
+    todos.splice(freshIdx, 1, ...newTodos);
+    save();
+    decomposingId = null;
+    render();
+
+    const msg = j.strategy
+      ? 'Split into ' + subtasks.length + ' — ' + j.strategy
+      : 'Split into ' + subtasks.length + ' subtasks.';
+    setStatus(msg, false);
+    clearTimeout(setStatus._t);
+    setStatus._t = setTimeout(() => {
+      const el = document.getElementById('statusMsg');
+      if (el) el.textContent = '';
+    }, 4000);
+
+    newTodos.forEach(t => fetchEstimate(t.id, t.text));
+  } catch (e) {
+    decomposingId = null;
+    render();
+    setStatus('Split failed: ' + e.message, true);
+  }
 }
 
 function clearCompleted() {

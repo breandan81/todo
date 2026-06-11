@@ -4,7 +4,8 @@
 // Endpoints:
 //   GET  api.php               -> { todos: [...] }
 //   POST api.php  (JSON body)  -> { todos: [...] }   replaces full list
-//   GET  api.php?action=report -> { report: "..." }
+//   GET  api.php?action=report     -> { report: "..." }
+//   POST api.php?action=decompose  -> { subtasks: ["...", ...] }
 //
 // Later, the report endpoint is where a Grok call goes (server-side, so the
 // API key never reaches the browser).
@@ -69,6 +70,24 @@ if ($method === 'POST' && $action === 'estimate') {
     exit;
   }
   echo json_encode($est);
+  exit;
+}
+
+if ($method === 'POST' && $action === 'decompose') {
+  $body = json_decode(file_get_contents('php://input'), true);
+  $text = is_array($body) ? trim((string)($body['text'] ?? '')) : '';
+  if ($text === '') {
+    http_response_code(400);
+    echo json_encode(['error' => 'expected {text: "..."}']);
+    exit;
+  }
+  $result = call_grok_decompose($text);
+  if ($result === null) {
+    http_response_code(503);
+    echo json_encode(['error' => 'decomposition unavailable (Grok not configured or failed)']);
+    exit;
+  }
+  echo json_encode($result);
   exit;
 }
 
@@ -147,6 +166,69 @@ function call_grok_estimate($text) {
   return [
     'hours' => round($hours, 2),
     'rationale' => (string)($parsed['rationale'] ?? ''),
+  ];
+}
+
+function call_grok_decompose($text) {
+  if (!grok_key_available()) return null;
+  $model = defined('GROK_MODEL') ? GROK_MODEL : 'grok-3';
+  $ch = curl_init('https://api.x.ai/v1/chat/completions');
+  curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_TIMEOUT => 30,
+    CURLOPT_HTTPHEADER => [
+      'Authorization: Bearer ' . GROK_API_KEY,
+      'Content-Type: application/json',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+      'model' => $model,
+      'response_format' => ['type' => 'json_object'],
+      'messages' => [
+        ['role' => 'system', 'content' =>
+          "You break a personal todo into concrete, actionable subtasks. "
+          . "Reply with JSON only: "
+          . "{\"subtasks\": [\"<subtask>\", ...], \"strategy\": \"<one short sentence>\"}. "
+          . "Rules: "
+          . "Produce 2-8 subtasks, each a single clear action the user can check off. "
+          . "For courses or study (e.g. ground school, IFR), split into sessions or modules "
+          . "with specific goals — not vague 'study more'. "
+          . "For projects, split into logical phases (prep, build, test, integrate). "
+          . "For errands or one-step tasks, return a single subtask identical to the original "
+          . "or 2 tightly scoped steps — do not invent busywork. "
+          . "Order subtasks from first-to-do to last. "
+          . "Each subtask text should be self-contained (readable without the parent). "
+          . "Keep each subtask under 120 characters."],
+        ['role' => 'user', 'content' => "Todo to break down: " . $text],
+      ],
+      'max_tokens' => 500,
+      'temperature' => 0.5,
+    ]),
+  ]);
+  $resp = curl_exec($ch);
+  $http = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  curl_close($ch);
+  if (!$resp || $http >= 400) {
+    error_log("Grok decompose failed: http=$http body=" . substr((string)$resp, 0, 300));
+    return null;
+  }
+  $j = json_decode($resp, true);
+  $content = $j['choices'][0]['message']['content'] ?? null;
+  if (!$content) return null;
+  $parsed = json_decode($content, true);
+  if (!is_array($parsed) || !isset($parsed['subtasks']) || !is_array($parsed['subtasks'])) {
+    return null;
+  }
+  $subtasks = [];
+  foreach ($parsed['subtasks'] as $st) {
+    $s = trim((string)$st);
+    if ($s !== '') $subtasks[] = $s;
+  }
+  if (count($subtasks) === 0) return null;
+  if (count($subtasks) > 12) $subtasks = array_slice($subtasks, 0, 12);
+  return [
+    'subtasks' => $subtasks,
+    'strategy' => (string)($parsed['strategy'] ?? ''),
   ];
 }
 
