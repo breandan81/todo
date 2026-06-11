@@ -3,79 +3,249 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Todo — Get Stuff Done</title>
+<title>Priority DAG — Breandan's Queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #1a1b26;
-    --panel: #24283b;
-    --panel-2: #2f334d;
-    --text: #c0caf5;
-    --muted: #7982a9;
-    --accent: #7aa2f7;
-    --accent-2: #bb9af7;
-    --good: #9ece6a;
-    --warn: #e0af68;
-    --danger: #f7768e;
-    --border: #414868;
+    --bg: #0c1118;
+    --bg-2: #121a24;
+    --panel: rgba(18, 26, 36, 0.82);
+    --panel-2: rgba(24, 34, 48, 0.9);
+    --text: #e8edf4;
+    --muted: #7a8da6;
+    --copper: #c47a3a;
+    --copper-light: #e8a86a;
+    --amber: #f0b429;
+    --teal: #2dd4bf;
+    --cyan: #38bdf8;
+    --accent: #38bdf8;
+    --accent-2: #2dd4bf;
+    --good: #4ade80;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --border: rgba(196, 122, 58, 0.28);
+    --border-bright: rgba(56, 189, 248, 0.35);
+    --glow: rgba(45, 212, 191, 0.15);
+    --radius: 14px;
+    --font-display: "DM Serif Display", Georgia, serif;
+    --font-body: "Source Sans 3", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   }
+
   * { box-sizing: border-box; }
+
   body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-body);
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
-    padding: 24px 16px;
+    padding: 0 16px 48px;
+    position: relative;
+    overflow-x: hidden;
   }
-  .wrap { max-width: 720px; margin: 0 auto; }
+
+  /* Graph-paper + node field */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(196, 122, 58, 0.12), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 80%, rgba(45, 212, 191, 0.08), transparent 50%),
+      linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+    background-size: auto, auto, 32px 32px, 32px 32px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .nodes-bg {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .nodes-bg span {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--teal);
+    opacity: 0.35;
+    animation: pulse-node 4s ease-in-out infinite;
+  }
+  .nodes-bg span:nth-child(1) { top: 12%; left: 8%; animation-delay: 0s; }
+  .nodes-bg span:nth-child(2) { top: 28%; left: 92%; animation-delay: 0.8s; background: var(--copper-light); }
+  .nodes-bg span:nth-child(3) { top: 55%; left: 4%; animation-delay: 1.6s; }
+  .nodes-bg span:nth-child(4) { top: 72%; left: 88%; animation-delay: 2.4s; background: var(--cyan); }
+  .nodes-bg span:nth-child(5) { top: 88%; left: 22%; animation-delay: 3.2s; }
+  .nodes-bg span:nth-child(6) { top: 18%; left: 55%; animation-delay: 1.2s; background: var(--amber); opacity: 0.25; }
+
+  @keyframes pulse-node {
+    0%, 100% { transform: scale(1); opacity: 0.25; }
+    50% { transform: scale(1.6); opacity: 0.55; }
+  }
+
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Hero */
+  .hero {
+    margin: 0 -16px 28px;
+    position: relative;
+    border-radius: 0 0 var(--radius) var(--radius);
+    overflow: hidden;
+    border-bottom: 2px solid var(--border);
+  }
+  .hero img {
+    width: 100%;
+    height: 200px;
+    object-fit: cover;
+    display: block;
+    filter: saturate(1.05) contrast(1.02);
+  }
+  @media (min-width: 600px) {
+    .hero img { height: 240px; }
+  }
+  .hero-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to top,
+      var(--bg) 0%,
+      rgba(12, 17, 24, 0.55) 45%,
+      rgba(12, 17, 24, 0.15) 100%
+    );
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 24px 24px 20px;
+  }
+  .hero-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 6px;
+  }
   h1 {
-    margin: 0 0 4px;
-    font-size: 28px;
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(32px, 6vw, 44px);
+    font-weight: 400;
+    line-height: 1.05;
+    color: var(--text);
+    text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6);
   }
-  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+  h1 em {
+    font-style: italic;
+    color: var(--copper-light);
+  }
+  .subtitle {
+    color: rgba(232, 237, 244, 0.75);
+    margin: 8px 0 0;
+    font-size: 15px;
+    max-width: 480px;
+    line-height: 1.45;
+  }
 
   .panel {
     background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px;
+    border-radius: var(--radius);
+    padding: 18px;
     margin-bottom: 16px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--copper);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-label::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 8px var(--glow);
   }
 
-  .add-row { display: flex; gap: 8px; }
+  .add-row { display: flex; gap: 10px; }
   input[type="text"] {
     flex: 1;
     background: var(--panel-2);
     border: 1px solid var(--border);
     color: var(--text);
-    padding: 10px 12px;
-    border-radius: 8px;
+    padding: 12px 14px;
+    border-radius: 10px;
     font-size: 15px;
+    font-family: var(--font-body);
     outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
-  input[type="text"]:focus { border-color: var(--accent); }
+  input[type="text"]::placeholder { color: var(--muted); }
+  input[type="text"]:focus {
+    border-color: var(--border-bright);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+  }
 
   button {
-    background: var(--accent);
-    color: var(--bg);
+    background: linear-gradient(135deg, var(--copper), #a85f2a);
+    color: #fff;
     border: none;
-    padding: 10px 16px;
-    border-radius: 8px;
+    padding: 12px 20px;
+    border-radius: 10px;
     font-weight: 600;
     cursor: pointer;
     font-size: 14px;
+    font-family: var(--font-body);
+    transition: transform 0.15s, filter 0.15s, box-shadow 0.15s;
+    box-shadow: 0 4px 14px rgba(196, 122, 58, 0.3);
   }
-  button:hover { filter: brightness(1.1); }
+  button:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(196, 122, 58, 0.4);
+  }
+  button:active { transform: translateY(0); }
   button.ghost {
     background: transparent;
-    color: var(--text);
+    color: var(--muted);
     border: 1px solid var(--border);
+    box-shadow: none;
   }
-  button.danger { background: var(--danger); }
+  button.ghost:hover {
+    color: var(--text);
+    border-color: var(--border-bright);
+    filter: none;
+  }
+  button.report-btn {
+    background: linear-gradient(135deg, var(--teal), #14b8a6);
+    box-shadow: 0 4px 14px rgba(45, 212, 191, 0.25);
+  }
+  button.report-btn:hover {
+    box-shadow: 0 6px 20px rgba(45, 212, 191, 0.35);
+  }
 
   ul.todos { list-style: none; margin: 0; padding: 0; }
   li.todo {
@@ -84,23 +254,40 @@
     gap: 10px;
     background: var(--panel-2);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
+    border-radius: 10px;
+    padding: 12px 14px;
     margin-bottom: 8px;
-    transition: opacity 0.15s, transform 0.15s;
+    transition: opacity 0.15s, transform 0.15s, border-color 0.15s, box-shadow 0.15s;
   }
-  li.todo.dragging { opacity: 0.4; }
-  li.todo.drag-over { border-color: var(--accent); }
-  li.todo.done .text { text-decoration: line-through; color: var(--muted); }
+  li.todo:hover:not(.done) {
+    border-color: var(--border-bright);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  }
+  li.todo.dragging { opacity: 0.45; transform: scale(0.98); }
+  li.todo.drag-over {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2);
+  }
+  li.todo.done {
+    opacity: 0.65;
+    border-color: rgba(122, 141, 166, 0.2);
+  }
+  li.todo.done .text {
+    text-decoration: line-through;
+    color: var(--muted);
+  }
 
   .handle {
     cursor: grab;
-    color: var(--muted);
+    color: var(--copper);
     user-select: none;
     padding: 4px;
-    font-size: 18px;
+    font-size: 16px;
     line-height: 1;
+    opacity: 0.7;
+    transition: opacity 0.15s;
   }
+  .handle:hover { opacity: 1; }
   .handle:active { cursor: grabbing; }
 
   input[type="checkbox"] {
@@ -109,29 +296,55 @@
     accent-color: var(--good);
     cursor: pointer;
   }
-  .text { flex: 1; font-size: 15px; }
+  .text { flex: 1; font-size: 15px; line-height: 1.35; }
+
   .priority-badge {
-    font-size: 11px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--bg);
-    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
     font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid transparent;
   }
-  .priority-badge.p1 { background: var(--danger); color: white; }
-  .priority-badge.p2 { background: var(--warn); color: var(--bg); }
-  .priority-badge.p3 { background: var(--accent); color: var(--bg); }
+  .priority-badge.p1 {
+    background: rgba(248, 113, 113, 0.15);
+    color: var(--danger);
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+  .priority-badge.p2 {
+    background: rgba(251, 191, 36, 0.12);
+    color: var(--warn);
+    border-color: rgba(251, 191, 36, 0.3);
+  }
+  .priority-badge.p3 {
+    background: rgba(56, 189, 248, 0.1);
+    color: var(--cyan);
+    border-color: rgba(56, 189, 248, 0.25);
+  }
 
   .hours-badge {
+    font-family: var(--font-mono);
     font-size: 11px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--bg);
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(74, 222, 128, 0.1);
     color: var(--good);
-    font-weight: 600;
-    border: 1px solid var(--border);
+    font-weight: 500;
+    border: 1px solid rgba(74, 222, 128, 0.25);
   }
-  .hours-badge.pending { color: var(--muted); font-style: italic; }
+  .hours-badge.pending {
+    color: var(--muted);
+    background: rgba(122, 141, 166, 0.1);
+    border-color: rgba(122, 141, 166, 0.2);
+    font-style: italic;
+    animation: blink 1.2s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
+  }
   .hours-badge[title] { cursor: help; }
 
   .icon-btn {
@@ -141,92 +354,195 @@
     cursor: pointer;
     padding: 4px 8px;
     font-size: 14px;
+    box-shadow: none;
+    transition: color 0.15s;
   }
-  .icon-btn:hover { color: var(--danger); }
+  .icon-btn:hover {
+    color: var(--danger);
+    transform: none;
+    filter: none;
+    box-shadow: none;
+  }
 
   .reports-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
+    gap: 12px;
+    flex-wrap: wrap;
   }
-  .reports-header h2 { margin: 0; font-size: 18px; }
+  .reports-header h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--text);
+  }
 
   .stats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 10px;
+    margin-bottom: 14px;
   }
   .stat {
     background: var(--panel-2);
-    border-radius: 8px;
-    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 10px;
     text-align: center;
+    position: relative;
+    overflow: hidden;
   }
-  .stat .n { font-size: 22px; font-weight: 700; color: var(--accent); }
-  .stat .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--copper), var(--teal));
+    opacity: 0.6;
+  }
+  .stat .n {
+    font-family: var(--font-mono);
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--copper-light);
+    line-height: 1.1;
+  }
+  .stat .l {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 4px;
+  }
 
   .report-box {
-    background: linear-gradient(135deg, rgba(122,162,247,0.1), rgba(187,154,247,0.1));
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px;
-    margin-top: 12px;
+    background: linear-gradient(135deg, rgba(45, 212, 191, 0.06), rgba(56, 189, 248, 0.06));
+    border: 1px solid var(--border-bright);
+    border-radius: 10px;
+    padding: 18px;
+    margin-top: 4px;
     font-size: 15px;
-    line-height: 1.5;
-    min-height: 60px;
+    line-height: 1.6;
+    min-height: 72px;
+    position: relative;
   }
-  .report-box.empty { color: var(--muted); font-style: italic; }
+  .report-box::before {
+    content: "▸";
+    position: absolute;
+    top: 16px;
+    left: 14px;
+    color: var(--teal);
+    font-size: 12px;
+  }
+  .report-box:not(.empty) { padding-left: 28px; }
+  .report-box.empty {
+    color: var(--muted);
+    font-style: italic;
+    padding-left: 18px;
+  }
+  .report-box.empty::before { display: none; }
 
   .empty-list {
     text-align: center;
     color: var(--muted);
-    padding: 24px;
-    font-style: italic;
+    padding: 16px 12px 8px;
+  }
+  .empty-list img {
+    width: 140px;
+    height: 140px;
+    object-fit: cover;
+    border-radius: 50%;
+    margin-bottom: 12px;
+    border: 2px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  }
+  .empty-list p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .empty-list strong {
+    color: var(--copper-light);
+    font-weight: 600;
   }
 
   .footer-actions {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 8px;
-    margin-top: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+
+  .footer-tag {
+    text-align: center;
+    margin-top: 32px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    opacity: 0.6;
   }
 </style>
 </head>
 <body>
+
+<div class="nodes-bg" aria-hidden="true">
+  <span></span><span></span><span></span><span></span><span></span><span></span>
+</div>
+
 <div class="wrap">
-  <h1>Things To Do</h1>
-  <div class="subtitle">Drag to reorder by priority. Top = most important.</div>
+  <header class="hero">
+    <img src="assets/hero-banner.jpg" alt="" role="presentation">
+    <div class="hero-overlay">
+      <div class="hero-badge">Flight deck · Workbench · Graph</div>
+      <h1>Priority <em>DAG</em></h1>
+      <p class="subtitle">Drag to reorder — top of the stack wins. Aim straighter.</p>
+    </div>
+  </header>
 
   <div class="panel">
+    <div class="panel-label">Enqueue</div>
     <div class="add-row">
-      <input type="text" id="newTodo" placeholder="What needs doing?" autofocus>
+      <input type="text" id="newTodo" placeholder="What's the next bet?" autofocus>
       <button id="addBtn">Add</button>
     </div>
   </div>
 
   <div class="panel">
+    <div class="panel-label">Active stack</div>
     <ul class="todos" id="todoList"></ul>
-    <div id="emptyState" class="empty-list" style="display:none;">No todos yet. Add one above.</div>
+    <div id="emptyState" class="empty-list" style="display:none;">
+      <img src="assets/empty-state.jpg" alt="" role="presentation">
+      <p><strong>Stack empty.</strong><br>Queue something — firmware, flight school, or that cabinet.</p>
+    </div>
   </div>
 
   <div class="panel">
     <div class="reports-header">
-      <h2>Progress Report</h2>
-      <button id="generateBtn">Generate Report</button>
+      <h2>Telemetry</h2>
+      <button class="report-btn" id="generateBtn">Generate Report</button>
     </div>
     <div class="stats">
-      <div class="stat"><div class="n" id="statTotal">0</div><div class="l">Open Tasks</div></div>
-      <div class="stat"><div class="n" id="statToday">0</div><div class="l">Done Today</div></div>
-      <div class="stat"><div class="n" id="statHoursToday">0h</div><div class="l">Hours Today</div></div>
+      <div class="stat"><div class="n" id="statTotal">0</div><div class="l">Open</div></div>
+      <div class="stat"><div class="n" id="statToday">0</div><div class="l">Cleared Today</div></div>
+      <div class="stat"><div class="n" id="statHoursToday">0h</div><div class="l">Hours Logged</div></div>
     </div>
-    <div id="reportBox" class="report-box empty">Click "Generate Report" to see how you're doing.</div>
+    <div id="reportBox" class="report-box empty">Hit Generate Report for a Grok-written sitrep on how the day's going.</div>
     <div class="footer-actions">
       <button class="ghost" id="clearDoneBtn">Clear Completed</button>
-      <span id="statusMsg" style="color: var(--muted); font-size: 12px; align-self: center;"></span>
+      <span id="statusMsg" style="color: var(--muted); font-size: 12px;"></span>
     </div>
   </div>
+
+  <p class="footer-tag">graphs · types · shop projects · IFR</p>
 </div>
 
 <script>
@@ -250,7 +566,6 @@ async function load() {
 }
 
 function save() {
-  // Debounce writes so rapid edits (drag, typing) collapse into one POST.
   clearTimeout(saveTimer);
   saveTimer = setTimeout(doSave, 150);
 }
@@ -287,9 +602,9 @@ function setStatus(msg, isError) {
 function priorityLabel(idx, total) {
   if (total === 0) return { cls: '', txt: '' };
   const ratio = idx / Math.max(total - 1, 1);
-  if (ratio < 0.33) return { cls: 'p1', txt: 'HIGH' };
-  if (ratio < 0.66) return { cls: 'p2', txt: 'MED' };
-  return { cls: 'p3', txt: 'LOW' };
+  if (ratio < 0.33) return { cls: 'p1', txt: 'MAYDAY' };
+  if (ratio < 0.66) return { cls: 'p2', txt: 'CAUTION' };
+  return { cls: 'p3', txt: 'ROUTINE' };
 }
 
 function render() {
@@ -342,7 +657,6 @@ function renderItem(t, idx, totalActive) {
     li.appendChild(badge);
   }
 
-  // Hours badge: shows "..." while estimating, "~2h" once Grok responds.
   if (t.estimateStatus === 'pending') {
     const hb = document.createElement('span');
     hb.className = 'hours-badge pending';
@@ -396,8 +710,6 @@ function renderItem(t, idx, totalActive) {
 }
 
 function uuid() {
-  // crypto.randomUUID is restricted to secure contexts in some browsers,
-  // so fall back when accessing over plain HTTP.
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     try { return crypto.randomUUID(); } catch {}
   }
@@ -433,7 +745,7 @@ async function fetchEstimate(id, text) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const j = await res.json();
     const t = todos.find(x => x.id === id);
-    if (!t) return; // user deleted it before estimate came back
+    if (!t) return;
     t.estimateHours = (typeof j.hours === 'number') ? j.hours : null;
     t.estimateRationale = j.rationale || null;
     t.estimateStatus = 'done';
@@ -490,7 +802,6 @@ function isToday(ts) {
   return d.toDateString() === now.toDateString();
 }
 
-// Server owns report generation (see api.php). That's the seam for Grok later.
 async function showReport() {
   const box = document.getElementById('reportBox');
   box.classList.remove('empty');
@@ -504,8 +815,6 @@ async function showReport() {
     box.textContent = 'Report failed: ' + e.message;
   }
 }
-
-// ---- Wiring ---------------------------------------------------------------
 
 document.getElementById('addBtn').onclick = () => {
   const input = document.getElementById('newTodo');
