@@ -350,6 +350,20 @@ function generate_report($todos) {
     . $closers[array_rand($closers)];
 }
 
+function children_of($todos, $parentId) {
+  $kids = [];
+  foreach ($todos as $t) {
+    if (($t['parentId'] ?? null) === $parentId) $kids[] = $t;
+  }
+  return $kids;
+}
+
+function is_open_leaf($todos, $t) {
+  if (!empty($t['done'])) return false;
+  if (!empty($t['parentId'])) return true;
+  return count(children_of($todos, $t['id'])) === 0;
+}
+
 function build_stats($todos) {
   $total = count($todos);
   $done = 0;
@@ -362,18 +376,26 @@ function build_stats($todos) {
   $todayStart = strtotime('today');
   foreach ($todos as $t) {
     $h = isset($t['estimateHours']) ? (float)$t['estimateHours'] : 0.0;
+    $isChild = !empty($t['parentId']);
+    $hasKids = count(children_of($todos, $t['id'])) > 0;
     if (!empty($t['done'])) {
       $done++;
-      $hoursTotal += $h;
-      $doneAt = isset($t['doneAt']) ? intval($t['doneAt'] / 1000) : 0;
-      if ($doneAt >= $todayStart) {
-        $today++;
-        $hoursToday += $h;
-        $recentItems[] = ['t' => $t['text'], 'at' => $doneAt, 'h' => $h];
+      if ($isChild || !$hasKids) {
+        $hoursTotal += $h;
+        $doneAt = isset($t['doneAt']) ? intval($t['doneAt'] / 1000) : 0;
+        if ($doneAt >= $todayStart) {
+          $today++;
+          $hoursToday += $h;
+          $recentItems[] = ['t' => $t['text'], 'at' => $doneAt, 'h' => $h];
+        }
       }
     } else {
-      $hoursRemaining += $h;
-      if ($topRemaining === null) $topRemaining = $t['text'];
+      if (is_open_leaf($todos, $t)) {
+        $hoursRemaining += $h;
+      }
+      if ($topRemaining === null && empty($t['parentId'])) {
+        $topRemaining = $t['text'];
+      }
     }
   }
   usort($recentItems, fn($a, $b) => $b['at'] - $a['at']);

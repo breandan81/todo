@@ -248,6 +248,23 @@
   }
 
   ul.todos { list-style: none; margin: 0; padding: 0; }
+
+  .todo-group {
+    margin-bottom: 8px;
+    border-radius: 10px;
+    transition: opacity 0.15s, transform 0.15s;
+  }
+  .todo-group.dragging { opacity: 0.45; transform: scale(0.99); }
+  .todo-group.drag-over > .todo.parent {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2);
+  }
+  .todo-group.has-children.expanded > .todo.parent {
+    border-radius: 10px 10px 0 0;
+    margin-bottom: 0;
+  }
+  .todo-group.has-children.collapsed > .todo.parent { border-radius: 10px; }
+
   li.todo {
     display: flex;
     align-items: center;
@@ -256,17 +273,11 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 12px 14px;
-    margin-bottom: 8px;
-    transition: opacity 0.15s, transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
   li.todo:hover:not(.done) {
     border-color: var(--border-bright);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-  }
-  li.todo.dragging { opacity: 0.45; transform: scale(0.98); }
-  li.todo.drag-over {
-    border-color: var(--teal);
-    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2);
   }
   li.todo.done {
     opacity: 0.65;
@@ -276,6 +287,37 @@
     text-decoration: line-through;
     color: var(--muted);
   }
+  li.todo.subtask {
+    border-radius: 0;
+    border-top: none;
+    margin: 0;
+    padding: 10px 14px 10px 36px;
+    background: rgba(16, 24, 34, 0.85);
+    position: relative;
+  }
+  li.todo.subtask::before {
+    content: "";
+    position: absolute;
+    left: 18px;
+    top: 0;
+    bottom: 50%;
+    width: 10px;
+    border-left: 1px solid rgba(45, 212, 191, 0.35);
+    border-bottom: 1px solid rgba(45, 212, 191, 0.35);
+  }
+  li.todo.subtask:last-child { border-radius: 0 0 10px 10px; }
+  li.todo.subtask:hover:not(.done) { box-shadow: none; }
+
+  ul.subtasks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    overflow: hidden;
+  }
+  .todo-group.collapsed ul.subtasks { display: none; }
 
   .handle {
     cursor: grab;
@@ -286,9 +328,52 @@
     line-height: 1;
     opacity: 0.7;
     transition: opacity 0.15s;
+    flex-shrink: 0;
   }
   .handle:hover { opacity: 1; }
   .handle:active { cursor: grabbing; }
+  .handle.spacer { visibility: hidden; cursor: default; }
+
+  .expand-btn {
+    background: transparent;
+    border: none;
+    color: var(--teal);
+    cursor: pointer;
+    padding: 2px 4px;
+    font-size: 11px;
+    line-height: 1;
+    box-shadow: none;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+  }
+  .expand-btn:hover { color: var(--accent-2); transform: none; filter: none; }
+  .todo-group.collapsed .expand-btn { transform: rotate(-90deg); }
+
+  .progress-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(45, 212, 191, 0.1);
+    color: var(--teal);
+    border: 1px solid rgba(45, 212, 191, 0.25);
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .progress-badge.complete {
+    background: rgba(74, 222, 128, 0.1);
+    color: var(--good);
+    border-color: rgba(74, 222, 128, 0.25);
+  }
+
+  .step-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    min-width: 18px;
+    text-align: right;
+    flex-shrink: 0;
+  }
 
   input[type="checkbox"] {
     width: 18px;
@@ -371,11 +456,13 @@
     color: var(--muted);
   }
 
-  li.todo.decomposing {
+  li.todo.decomposing,
+  .todo-group.decomposing > .todo.parent {
     border-color: var(--teal);
     box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.15);
   }
-  li.todo.decomposing .text::after {
+  li.todo.decomposing .text::after,
+  .todo-group.decomposing > .todo.parent .text::after {
     content: " — splitting…";
     color: var(--teal);
     font-style: italic;
@@ -577,7 +664,7 @@ async function load() {
     const res = await fetch(API, { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const j = await res.json();
-    todos = Array.isArray(j.todos) ? j.todos : [];
+    todos = (Array.isArray(j.todos) ? j.todos : []).map(normalizeTodo);
   } catch (e) {
     setStatus('Load failed: ' + e.message, true);
     todos = [];
@@ -626,42 +713,232 @@ function priorityLabel(idx, total) {
   return { cls: 'p3', txt: 'ROUTINE' };
 }
 
+function isTopLevel(t) { return !t.parentId; }
+
+function childrenOf(parentId) {
+  return todos.filter(t => t.parentId === parentId);
+}
+
+function topLevelTodos() {
+  return todos.filter(isTopLevel);
+}
+
+function normalizeTodo(t) {
+  if (!t.parentId) t.parentId = null;
+  if (t.expanded === undefined) t.expanded = true;
+  return t;
+}
+
+function blockForParent(parentId) {
+  const idx = todos.findIndex(t => t.id === parentId);
+  if (idx < 0) return { idx: -1, block: [] };
+  const block = [todos[idx]];
+  for (let i = idx + 1; i < todos.length; i++) {
+    if (todos[i].parentId === parentId) block.push(todos[i]);
+    else break;
+  }
+  return { idx, block };
+}
+
+function removeBlock(parentId) {
+  const { idx, block } = blockForParent(parentId);
+  if (idx < 0) return;
+  todos.splice(idx, block.length);
+}
+
+function insertBlockAtTopLevel(topIdx, block) {
+  const tops = topLevelTodos();
+  if (topIdx <= 0) {
+    todos.unshift(...block);
+    return;
+  }
+  if (topIdx >= tops.length) {
+    const last = tops[tops.length - 1];
+    const { idx, block: lastBlock } = blockForParent(last.id);
+    todos.splice(idx + lastBlock.length, 0, ...block);
+    return;
+  }
+  const anchor = tops[topIdx];
+  const anchorIdx = todos.findIndex(t => t.id === anchor.id);
+  todos.splice(anchorIdx, 0, ...block);
+}
+
+function syncParentDone(parentId) {
+  const parent = todos.find(t => t.id === parentId);
+  const kids = childrenOf(parentId);
+  if (!parent || kids.length === 0) return;
+  const allDone = kids.every(k => k.done);
+  if (allDone) {
+    if (!parent.done) {
+      parent.done = true;
+      parent.doneAt = Date.now();
+    }
+  } else if (parent.done) {
+    parent.done = false;
+    parent.doneAt = null;
+  }
+}
+
+function parentProgress(parentId) {
+  const kids = childrenOf(parentId);
+  if (kids.length === 0) return null;
+  const done = kids.filter(k => k.done).length;
+  return { done, total: kids.length };
+}
+
+function sumChildHours(parentId) {
+  return childrenOf(parentId).reduce((s, k) => s + (Number(k.estimateHours) || 0), 0);
+}
+
 function render() {
   const list = document.getElementById('todoList');
   const empty = document.getElementById('emptyState');
   list.innerHTML = '';
 
-  const active = todos.filter(t => !t.done);
-  const done = todos.filter(t => t.done);
+  todos.forEach(normalizeTodo);
+  const activeTop = topLevelTodos().filter(t => !t.done);
+  const doneTop = topLevelTodos().filter(t => t.done);
 
-  if (todos.length === 0) {
+  if (topLevelTodos().length === 0) {
     empty.style.display = 'block';
   } else {
     empty.style.display = 'none';
   }
 
-  active.forEach((t, i) => list.appendChild(renderItem(t, i, active.length)));
-  done.forEach(t => list.appendChild(renderItem(t, -1, 0)));
+  activeTop.forEach((t, i) => list.appendChild(renderGroup(t, i, activeTop.length)));
+  doneTop.forEach(t => list.appendChild(renderGroup(t, -1, 0)));
 
   updateStats();
 }
 
-function renderItem(t, idx, totalActive) {
+function renderGroup(parent, idx, totalActive) {
+  const kids = childrenOf(parent.id);
+  const hasKids = kids.length > 0;
+  const isDecomposing = decomposingId === parent.id;
+  const expanded = parent.expanded !== false;
+
+  const group = document.createElement('li');
+  group.className = 'todo-group'
+    + (hasKids ? ' has-children' : '')
+    + (expanded ? ' expanded' : ' collapsed')
+    + (isDecomposing ? ' decomposing' : '');
+  group.dataset.id = parent.id;
+
+  const parentRow = renderTodoRow(parent, {
+    role: 'parent',
+    idx,
+    totalActive,
+    hasKids,
+    expanded,
+    isDecomposing,
+  });
+  group.appendChild(parentRow);
+
+  if (hasKids) {
+    const subList = document.createElement('ul');
+    subList.className = 'subtasks';
+    kids.forEach((kid, i) => {
+      subList.appendChild(renderTodoRow(kid, {
+        role: 'subtask',
+        step: i + 1,
+        isDecomposing,
+      }));
+    });
+    group.appendChild(subList);
+  }
+
+  if (!parent.done && !isDecomposing) {
+    group.draggable = true;
+    group.addEventListener('dragstart', e => {
+      if (e.target.closest('button, input, .subtasks')) {
+        e.preventDefault();
+        return;
+      }
+      dragSrcIdx = topLevelTodos().findIndex(t => t.id === parent.id);
+      group.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    group.addEventListener('dragend', () => {
+      group.classList.remove('dragging');
+      document.querySelectorAll('.todo-group.drag-over').forEach(el => el.classList.remove('drag-over'));
+    });
+    group.addEventListener('dragover', e => {
+      e.preventDefault();
+      group.classList.add('drag-over');
+    });
+    group.addEventListener('dragleave', e => {
+      if (!group.contains(e.relatedTarget)) group.classList.remove('drag-over');
+    });
+    group.addEventListener('drop', e => {
+      e.preventDefault();
+      group.classList.remove('drag-over');
+      const tops = topLevelTodos();
+      const targetIdx = tops.findIndex(t => t.id === parent.id);
+      if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
+      const src = tops[dragSrcIdx];
+      const { block } = blockForParent(src.id);
+      removeBlock(src.id);
+      const freshTops = topLevelTodos();
+      const freshTarget = freshTops.findIndex(t => t.id === parent.id);
+      insertBlockAtTopLevel(freshTarget, block);
+      dragSrcIdx = null;
+      save();
+      render();
+    });
+  }
+
+  return group;
+}
+
+function renderTodoRow(t, opts) {
   const li = document.createElement('li');
-  const isDecomposing = decomposingId === t.id;
-  li.className = 'todo' + (t.done ? ' done' : '') + (isDecomposing ? ' decomposing' : '');
-  li.draggable = !t.done && !isDecomposing;
+  const isParent = opts.role === 'parent';
+  const isSubtask = opts.role === 'subtask';
+  li.className = 'todo'
+    + (isParent ? ' parent' : '')
+    + (isSubtask ? ' subtask' : '')
+    + (t.done ? ' done' : '')
+    + (decomposingId === t.id ? ' decomposing' : '');
   li.dataset.id = t.id;
 
-  const handle = document.createElement('span');
-  handle.className = 'handle';
-  handle.textContent = t.done ? ' ' : '⋮⋮';
-  li.appendChild(handle);
+  const kids = isParent ? childrenOf(t.id) : [];
+  const hasKids = kids.length > 0;
+  const progress = isParent ? parentProgress(t.id) : null;
+
+  if (isParent) {
+    const handle = document.createElement('span');
+    handle.className = 'handle' + (t.done ? ' spacer' : '');
+    handle.textContent = t.done ? '⋮' : '⋮⋮';
+    li.appendChild(handle);
+
+    if (hasKids) {
+      const expand = document.createElement('button');
+      expand.className = 'expand-btn';
+      expand.textContent = '▼';
+      expand.title = t.expanded !== false ? 'Collapse subtasks' : 'Expand subtasks';
+      expand.onclick = (e) => {
+        e.stopPropagation();
+        t.expanded = t.expanded === false;
+        save();
+        render();
+      };
+      li.appendChild(expand);
+    }
+  } else if (isSubtask) {
+    const step = document.createElement('span');
+    step.className = 'step-badge';
+    step.textContent = opts.step + '.';
+    li.appendChild(step);
+  }
 
   const cb = document.createElement('input');
   cb.type = 'checkbox';
-  cb.checked = t.done;
+  cb.checked = !!t.done;
+  cb.disabled = opts.isDecomposing;
   cb.onchange = () => toggleDone(t.id);
+  if (isParent && hasKids) {
+    cb.indeterminate = progress.done > 0 && progress.done < progress.total;
+  }
   li.appendChild(cb);
 
   const text = document.createElement('span');
@@ -669,34 +946,62 @@ function renderItem(t, idx, totalActive) {
   text.textContent = t.text;
   li.appendChild(text);
 
-  if (!t.done && totalActive > 0) {
+  if (isParent && progress) {
+    const pb = document.createElement('span');
+    pb.className = 'progress-badge' + (progress.done === progress.total ? ' complete' : '');
+    pb.textContent = progress.done + '/' + progress.total;
+    pb.title = progress.done + ' of ' + progress.total + ' subtasks done';
+    li.appendChild(pb);
+  }
+
+  if (isParent && !t.done && opts.totalActive > 0) {
     const badge = document.createElement('span');
-    const p = priorityLabel(idx, totalActive);
+    const p = priorityLabel(opts.idx, opts.totalActive);
     badge.className = 'priority-badge ' + p.cls;
     badge.textContent = p.txt;
     li.appendChild(badge);
   }
 
-  if (t.estimateStatus === 'pending') {
+  const showHoursOnParent = isParent && (!hasKids || childrenOf(t.id).every(k => k.estimateStatus === 'done'));
+  const hoursVal = isParent && hasKids ? sumChildHours(t.id) : t.estimateHours;
+  const hoursPending = isParent && hasKids
+    ? childrenOf(t.id).some(k => k.estimateStatus === 'pending')
+    : t.estimateStatus === 'pending';
+
+  if (hoursPending) {
     const hb = document.createElement('span');
     hb.className = 'hours-badge pending';
     hb.textContent = '...';
     hb.title = 'Estimating hours...';
     li.appendChild(hb);
-  } else if (typeof t.estimateHours === 'number' && t.estimateHours > 0) {
+  } else if (showHoursOnParent && typeof hoursVal === 'number' && hoursVal > 0) {
     const hb = document.createElement('span');
     hb.className = 'hours-badge';
-    hb.textContent = '~' + fmtHours(t.estimateHours);
-    if (t.estimateRationale) hb.title = t.estimateRationale;
+    hb.textContent = '~' + fmtHours(hoursVal);
+    if (!hasKids && t.estimateRationale) hb.title = t.estimateRationale;
+    if (hasKids) hb.title = 'Sum of subtask estimates';
     li.appendChild(hb);
+  } else if (isSubtask) {
+    if (t.estimateStatus === 'pending') {
+      const hb = document.createElement('span');
+      hb.className = 'hours-badge pending';
+      hb.textContent = '...';
+      li.appendChild(hb);
+    } else if (typeof t.estimateHours === 'number' && t.estimateHours > 0) {
+      const hb = document.createElement('span');
+      hb.className = 'hours-badge';
+      hb.textContent = '~' + fmtHours(t.estimateHours);
+      if (t.estimateRationale) hb.title = t.estimateRationale;
+      li.appendChild(hb);
+    }
   }
 
-  if (!t.done) {
+  if (isParent && !t.done && !hasKids) {
     const split = document.createElement('button');
     split.className = 'icon-btn split-btn';
     split.textContent = '⫶';
     split.title = 'Break into subtasks (Grok)';
-    split.disabled = isDecomposing || decomposingId !== null;
+    split.disabled = opts.isDecomposing || decomposingId !== null;
     split.onclick = () => decomposeTodo(t.id);
     li.appendChild(split);
   }
@@ -704,38 +1009,10 @@ function renderItem(t, idx, totalActive) {
   const del = document.createElement('button');
   del.className = 'icon-btn';
   del.textContent = '✕';
-  del.title = 'Delete';
-  del.disabled = isDecomposing;
+  del.title = isParent && hasKids ? 'Delete task and subtasks' : 'Delete';
+  del.disabled = opts.isDecomposing;
   del.onclick = () => removeTodo(t.id);
   li.appendChild(del);
-
-  if (!t.done) {
-    li.addEventListener('dragstart', e => {
-      dragSrcIdx = todos.findIndex(x => x.id === t.id);
-      li.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-    });
-    li.addEventListener('dragend', () => {
-      li.classList.remove('dragging');
-      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
-    });
-    li.addEventListener('dragover', e => {
-      e.preventDefault();
-      li.classList.add('drag-over');
-    });
-    li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
-    li.addEventListener('drop', e => {
-      e.preventDefault();
-      li.classList.remove('drag-over');
-      const targetIdx = todos.findIndex(x => x.id === t.id);
-      if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
-      const [moved] = todos.splice(dragSrcIdx, 1);
-      todos.splice(targetIdx, 0, moved);
-      dragSrcIdx = null;
-      save();
-      render();
-    });
-  }
 
   return li;
 }
@@ -789,25 +1066,48 @@ function fmtHours(h) {
 function toggleDone(id) {
   const t = todos.find(x => x.id === id);
   if (!t) return;
-  t.done = !t.done;
-  t.doneAt = t.done ? Date.now() : null;
+
+  const kids = childrenOf(id);
+  if (kids.length > 0) {
+    const markDone = !t.done;
+    kids.forEach(k => {
+      k.done = markDone;
+      k.doneAt = markDone ? Date.now() : null;
+    });
+    t.done = markDone;
+    t.doneAt = markDone ? Date.now() : null;
+  } else {
+    t.done = !t.done;
+    t.doneAt = t.done ? Date.now() : null;
+    if (t.parentId) syncParentDone(t.parentId);
+  }
+
   save();
   render();
 }
 
 function removeTodo(id) {
-  todos = todos.filter(x => x.id !== id);
+  const t = todos.find(x => x.id === id);
+  if (!t) return;
+  if (isTopLevel(t)) {
+    removeBlock(id);
+  } else {
+    todos = todos.filter(x => x.id !== id);
+    if (t.parentId) syncParentDone(t.parentId);
+  }
   save();
   render();
 }
 
-function makeTodo(text) {
+function makeTodo(text, parentId) {
   return {
     id: uuid(),
     text: text,
     done: false,
     createdAt: Date.now(),
     doneAt: null,
+    parentId: parentId || null,
+    expanded: true,
     estimateHours: null,
     estimateRationale: null,
     estimateStatus: 'pending',
@@ -815,10 +1115,9 @@ function makeTodo(text) {
 }
 
 async function decomposeTodo(id) {
-  const idx = todos.findIndex(x => x.id === id);
-  if (idx < 0 || decomposingId) return;
-  const parent = todos[idx];
-  if (parent.done) return;
+  if (decomposingId) return;
+  const parent = todos.find(x => x.id === id);
+  if (!parent || parent.done || childrenOf(id).length > 0) return;
 
   decomposingId = id;
   render();
@@ -835,18 +1134,26 @@ async function decomposeTodo(id) {
     const subtasks = Array.isArray(j.subtasks) ? j.subtasks : [];
     if (subtasks.length === 0) throw new Error('no subtasks returned');
 
-    const freshIdx = todos.findIndex(x => x.id === id);
-    if (freshIdx < 0) return;
+    const freshParent = todos.find(x => x.id === id);
+    if (!freshParent) return;
 
-    const newTodos = subtasks.map(text => makeTodo(text));
-    todos.splice(freshIdx, 1, ...newTodos);
+    const { idx } = blockForParent(id);
+    const newSubs = subtasks.map(text => makeTodo(text, id));
+    todos.splice(idx + 1, 0, ...newSubs);
+
+    freshParent.expanded = true;
+    freshParent.decomposeStrategy = j.strategy || null;
+    freshParent.estimateHours = null;
+    freshParent.estimateRationale = null;
+    freshParent.estimateStatus = 'done';
+
     save();
     decomposingId = null;
     render();
 
     const msg = j.strategy
-      ? 'Split into ' + subtasks.length + ' — ' + j.strategy
-      : 'Split into ' + subtasks.length + ' subtasks.';
+      ? 'Expanded into ' + subtasks.length + ' subtasks — ' + j.strategy
+      : 'Expanded into ' + subtasks.length + ' subtasks.';
     setStatus(msg, false);
     clearTimeout(setStatus._t);
     setStatus._t = setTimeout(() => {
@@ -854,7 +1161,7 @@ async function decomposeTodo(id) {
       if (el) el.textContent = '';
     }, 4000);
 
-    newTodos.forEach(t => fetchEstimate(t.id, t.text));
+    newSubs.forEach(t => fetchEstimate(t.id, t.text));
   } catch (e) {
     decomposingId = null;
     render();
@@ -863,14 +1170,33 @@ async function decomposeTodo(id) {
 }
 
 function clearCompleted() {
-  todos = todos.filter(x => !x.done);
+  topLevelTodos().filter(t => t.done).forEach(t => removeBlock(t.id));
+  todos = todos.filter(t => !t.done);
   save();
   render();
 }
 
+function countOpen() {
+  let n = 0;
+  for (const t of todos) {
+    if (t.done) continue;
+    if (t.parentId) { n++; continue; }
+    if (childrenOf(t.id).length === 0) n++;
+  }
+  return n;
+}
+
+function countableDoneToday() {
+  return todos.filter(t => {
+    if (!t.done || !isToday(t.doneAt)) return false;
+    if (t.parentId) return true;
+    return childrenOf(t.id).length === 0;
+  });
+}
+
 function updateStats() {
-  const open = todos.filter(t => !t.done).length;
-  const todayItems = todos.filter(t => t.done && isToday(t.doneAt));
+  const open = countOpen();
+  const todayItems = countableDoneToday();
   const hoursToday = todayItems.reduce((s, t) => s + (Number(t.estimateHours) || 0), 0);
   document.getElementById('statTotal').textContent = open;
   document.getElementById('statToday').textContent = todayItems.length;
