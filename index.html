@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Todo — Get Stuff Done</title>
+<style>
+  :root {
+    --bg: #1a1b26;
+    --panel: #24283b;
+    --panel-2: #2f334d;
+    --text: #c0caf5;
+    --muted: #7982a9;
+    --accent: #7aa2f7;
+    --accent-2: #bb9af7;
+    --good: #9ece6a;
+    --warn: #e0af68;
+    --danger: #f7768e;
+    --border: #414868;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 28px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .add-row { display: flex; gap: 8px; }
+  input[type="text"] {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 15px;
+    outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+
+  button {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.ghost {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.danger { background: var(--danger); }
+
+  ul.todos { list-style: none; margin: 0; padding: 0; }
+  li.todo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    transition: opacity 0.15s, transform 0.15s;
+  }
+  li.todo.dragging { opacity: 0.4; }
+  li.todo.drag-over { border-color: var(--accent); }
+  li.todo.done .text { text-decoration: line-through; color: var(--muted); }
+
+  .handle {
+    cursor: grab;
+    color: var(--muted);
+    user-select: none;
+    padding: 4px;
+    font-size: 18px;
+    line-height: 1;
+  }
+  .handle:active { cursor: grabbing; }
+
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--good);
+    cursor: pointer;
+  }
+  .text { flex: 1; font-size: 15px; }
+  .priority-badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .priority-badge.p1 { background: var(--danger); color: white; }
+  .priority-badge.p2 { background: var(--warn); color: var(--bg); }
+  .priority-badge.p3 { background: var(--accent); color: var(--bg); }
+
+  .hours-badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--good);
+    font-weight: 600;
+    border: 1px solid var(--border);
+  }
+  .hours-badge.pending { color: var(--muted); font-style: italic; }
+  .hours-badge[title] { cursor: help; }
+
+  .icon-btn {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    cursor: pointer;
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+  .icon-btn:hover { color: var(--danger); }
+
+  .reports-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .reports-header h2 { margin: 0; font-size: 18px; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stat {
+    background: var(--panel-2);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+  }
+  .stat .n { font-size: 22px; font-weight: 700; color: var(--accent); }
+  .stat .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .report-box {
+    background: linear-gradient(135deg, rgba(122,162,247,0.1), rgba(187,154,247,0.1));
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 60px;
+  }
+  .report-box.empty { color: var(--muted); font-style: italic; }
+
+  .empty-list {
+    text-align: center;
+    color: var(--muted);
+    padding: 24px;
+    font-style: italic;
+  }
+
+  .footer-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Things To Do</h1>
+  <div class="subtitle">Drag to reorder by priority. Top = most important.</div>
+
+  <div class="panel">
+    <div class="add-row">
+      <input type="text" id="newTodo" placeholder="What needs doing?" autofocus>
+      <button id="addBtn">Add</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <ul class="todos" id="todoList"></ul>
+    <div id="emptyState" class="empty-list" style="display:none;">No todos yet. Add one above.</div>
+  </div>
+
+  <div class="panel">
+    <div class="reports-header">
+      <h2>Progress Report</h2>
+      <button id="generateBtn">Generate Report</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="n" id="statTotal">0</div><div class="l">Open Tasks</div></div>
+      <div class="stat"><div class="n" id="statToday">0</div><div class="l">Done Today</div></div>
+      <div class="stat"><div class="n" id="statHoursToday">0h</div><div class="l">Hours Today</div></div>
+    </div>
+    <div id="reportBox" class="report-box empty">Click "Generate Report" to see how you're doing.</div>
+    <div class="footer-actions">
+      <button class="ghost" id="clearDoneBtn">Clear Completed</button>
+      <span id="statusMsg" style="color: var(--muted); font-size: 12px; align-self: center;"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'api.php';
+
+let todos = [];
+let dragSrcIdx = null;
+let saveTimer = null;
+let saveInflight = false;
+
+async function load() {
+  try {
+    const res = await fetch(API, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    todos = Array.isArray(j.todos) ? j.todos : [];
+  } catch (e) {
+    setStatus('Load failed: ' + e.message, true);
+    todos = [];
+  }
+}
+
+function save() {
+  // Debounce writes so rapid edits (drag, typing) collapse into one POST.
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(doSave, 150);
+}
+
+async function doSave() {
+  if (saveInflight) { saveTimer = setTimeout(doSave, 150); return; }
+  saveInflight = true;
+  try {
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ todos }),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    setStatus('Saved.', false);
+  } catch (e) {
+    setStatus('Save failed: ' + e.message, true);
+  } finally {
+    saveInflight = false;
+  }
+}
+
+function setStatus(msg, isError) {
+  const el = document.getElementById('statusMsg');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--danger)' : 'var(--muted)';
+  if (!isError) {
+    clearTimeout(setStatus._t);
+    setStatus._t = setTimeout(() => { el.textContent = ''; }, 1500);
+  }
+}
+
+function priorityLabel(idx, total) {
+  if (total === 0) return { cls: '', txt: '' };
+  const ratio = idx / Math.max(total - 1, 1);
+  if (ratio < 0.33) return { cls: 'p1', txt: 'HIGH' };
+  if (ratio < 0.66) return { cls: 'p2', txt: 'MED' };
+  return { cls: 'p3', txt: 'LOW' };
+}
+
+function render() {
+  const list = document.getElementById('todoList');
+  const empty = document.getElementById('emptyState');
+  list.innerHTML = '';
+
+  const active = todos.filter(t => !t.done);
+  const done = todos.filter(t => t.done);
+
+  if (todos.length === 0) {
+    empty.style.display = 'block';
+  } else {
+    empty.style.display = 'none';
+  }
+
+  active.forEach((t, i) => list.appendChild(renderItem(t, i, active.length)));
+  done.forEach(t => list.appendChild(renderItem(t, -1, 0)));
+
+  updateStats();
+}
+
+function renderItem(t, idx, totalActive) {
+  const li = document.createElement('li');
+  li.className = 'todo' + (t.done ? ' done' : '');
+  li.draggable = !t.done;
+  li.dataset.id = t.id;
+
+  const handle = document.createElement('span');
+  handle.className = 'handle';
+  handle.textContent = t.done ? ' ' : '⋮⋮';
+  li.appendChild(handle);
+
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = t.done;
+  cb.onchange = () => toggleDone(t.id);
+  li.appendChild(cb);
+
+  const text = document.createElement('span');
+  text.className = 'text';
+  text.textContent = t.text;
+  li.appendChild(text);
+
+  if (!t.done && totalActive > 0) {
+    const badge = document.createElement('span');
+    const p = priorityLabel(idx, totalActive);
+    badge.className = 'priority-badge ' + p.cls;
+    badge.textContent = p.txt;
+    li.appendChild(badge);
+  }
+
+  // Hours badge: shows "..." while estimating, "~2h" once Grok responds.
+  if (t.estimateStatus === 'pending') {
+    const hb = document.createElement('span');
+    hb.className = 'hours-badge pending';
+    hb.textContent = '...';
+    hb.title = 'Estimating hours...';
+    li.appendChild(hb);
+  } else if (typeof t.estimateHours === 'number' && t.estimateHours > 0) {
+    const hb = document.createElement('span');
+    hb.className = 'hours-badge';
+    hb.textContent = '~' + fmtHours(t.estimateHours);
+    if (t.estimateRationale) hb.title = t.estimateRationale;
+    li.appendChild(hb);
+  }
+
+  const del = document.createElement('button');
+  del.className = 'icon-btn';
+  del.textContent = '✕';
+  del.title = 'Delete';
+  del.onclick = () => removeTodo(t.id);
+  li.appendChild(del);
+
+  if (!t.done) {
+    li.addEventListener('dragstart', e => {
+      dragSrcIdx = todos.findIndex(x => x.id === t.id);
+      li.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    li.addEventListener('dragend', () => {
+      li.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+    });
+    li.addEventListener('dragover', e => {
+      e.preventDefault();
+      li.classList.add('drag-over');
+    });
+    li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+    li.addEventListener('drop', e => {
+      e.preventDefault();
+      li.classList.remove('drag-over');
+      const targetIdx = todos.findIndex(x => x.id === t.id);
+      if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
+      const [moved] = todos.splice(dragSrcIdx, 1);
+      todos.splice(targetIdx, 0, moved);
+      dragSrcIdx = null;
+      save();
+      render();
+    });
+  }
+
+  return li;
+}
+
+function uuid() {
+  // crypto.randomUUID is restricted to secure contexts in some browsers,
+  // so fall back when accessing over plain HTTP.
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    try { return crypto.randomUUID(); } catch {}
+  }
+  return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+function addTodo(text) {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return;
+  const todo = {
+    id: uuid(),
+    text: trimmed,
+    done: false,
+    createdAt: Date.now(),
+    doneAt: null,
+    estimateHours: null,
+    estimateRationale: null,
+    estimateStatus: 'pending',
+  };
+  todos.unshift(todo);
+  save();
+  render();
+  fetchEstimate(todo.id, trimmed);
+}
+
+async function fetchEstimate(id, text) {
+  try {
+    const res = await fetch(API + '?action=estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    const t = todos.find(x => x.id === id);
+    if (!t) return; // user deleted it before estimate came back
+    t.estimateHours = (typeof j.hours === 'number') ? j.hours : null;
+    t.estimateRationale = j.rationale || null;
+    t.estimateStatus = 'done';
+    save();
+    render();
+  } catch (e) {
+    const t = todos.find(x => x.id === id);
+    if (t) { t.estimateStatus = 'done'; render(); }
+    setStatus('Estimate failed: ' + e.message, true);
+  }
+}
+
+function fmtHours(h) {
+  if (h < 1) return Math.round(h * 60) + 'm';
+  if (h < 10) return (Math.round(h * 10) / 10) + 'h';
+  return Math.round(h) + 'h';
+}
+
+function toggleDone(id) {
+  const t = todos.find(x => x.id === id);
+  if (!t) return;
+  t.done = !t.done;
+  t.doneAt = t.done ? Date.now() : null;
+  save();
+  render();
+}
+
+function removeTodo(id) {
+  todos = todos.filter(x => x.id !== id);
+  save();
+  render();
+}
+
+function clearCompleted() {
+  todos = todos.filter(x => !x.done);
+  save();
+  render();
+}
+
+function updateStats() {
+  const open = todos.filter(t => !t.done).length;
+  const todayItems = todos.filter(t => t.done && isToday(t.doneAt));
+  const hoursToday = todayItems.reduce((s, t) => s + (Number(t.estimateHours) || 0), 0);
+  document.getElementById('statTotal').textContent = open;
+  document.getElementById('statToday').textContent = todayItems.length;
+  document.getElementById('statHoursToday').textContent =
+    hoursToday > 0 ? fmtHours(hoursToday) : '0h';
+}
+
+function isToday(ts) {
+  if (!ts) return false;
+  const d = new Date(ts);
+  const now = new Date();
+  return d.toDateString() === now.toDateString();
+}
+
+// Server owns report generation (see api.php). That's the seam for Grok later.
+async function showReport() {
+  const box = document.getElementById('reportBox');
+  box.classList.remove('empty');
+  box.textContent = 'Thinking...';
+  try {
+    const res = await fetch(API + '?action=report', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    box.textContent = j.report || '(no report)';
+  } catch (e) {
+    box.textContent = 'Report failed: ' + e.message;
+  }
+}
+
+// ---- Wiring ---------------------------------------------------------------
+
+document.getElementById('addBtn').onclick = () => {
+  const input = document.getElementById('newTodo');
+  try {
+    addTodo(input.value);
+    input.value = '';
+    input.focus();
+  } catch (e) {
+    console.error('addTodo failed:', e);
+    setStatus('Add failed: ' + e.message, true);
+  }
+};
+document.getElementById('newTodo').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('addBtn').click();
+});
+document.getElementById('generateBtn').onclick = showReport;
+document.getElementById('clearDoneBtn').onclick = clearCompleted;
+
+(async () => {
+  await load();
+  render();
+})();
+</script>
+</body>
+</html>
